@@ -41,12 +41,11 @@ app.post("/chat", (req, res) => {
       return res.json({ reply: techbarInfo });
     }
 
-    if (userMsg.includes("salam")) return res.json({ reply: "Salam! Sizə necə kömək edə bilərəm?" });
+    if (userMsg.includes("salam")) return res.json({ reply: "Salam! Techbar-a xoş gəlmisiniz. Sizə necə kömək edə bilərəm?" });
     if (userMsg.includes("kredit")) return res.json({ reply: creditInfo });
 
-    // 3️⃣ Ağıllı Axtarış Məntiqi
+    // 3️⃣ Ağıllı Axtarış Məntiqi və Stok Yoxlanışı
     const cleanMsg = userMsg.replace(/\s+/g, ""); 
-    
     let results = fuse.search(userMsg);
     
     if (results.length === 0) {
@@ -55,8 +54,16 @@ app.post("/chat", (req, res) => {
 
     if (results.length > 0) {
       const bestMatch = results[0].item;
+      
+      // STOK YOXLANIŞI BURADA EDİLİR:
+      if (bestMatch.stock === false) {
+        return res.json({
+          reply: `Təəssüf ki, axtardığınız "${bestMatch.name}" hazırda stokda yoxdur. Oxşar modellərə baxmaq istərdiniz?`
+        });
+      }
+
       return res.json({
-        reply: `${bestMatch.name} ${bestMatch.stock ? `stokda var. Qiyməti: ${bestMatch.price}` : "hazırda stokda yoxdur."}`
+        reply: `${bestMatch.name} stokda var. Qiyməti: ${bestMatch.price}`
       });
     }
 
