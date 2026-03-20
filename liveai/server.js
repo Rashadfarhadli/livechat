@@ -44,7 +44,7 @@ app.post("/chat", (req, res) => {
     if (userMsg.includes("salam")) return res.json({ reply: "Salam! Techbar-a xoş gəlmisiniz. Sizə necə kömək edə bilərəm?" });
     if (userMsg.includes("kredit")) return res.json({ reply: creditInfo });
 
-    // 3️⃣ Ağıllı Axtarış Məntiqi və Stok Yoxlanışı
+    // 3️⃣ Ağıllı Axtarış Məntiqi və Çoxlu Nəticə Göstərilməsi
     const cleanMsg = userMsg.replace(/\s+/g, ""); 
     let results = fuse.search(userMsg);
     
@@ -53,18 +53,28 @@ app.post("/chat", (req, res) => {
     }
 
     if (results.length > 0) {
-      const bestMatch = results[0].item;
-      
-      // STOK YOXLANIŞI BURADA EDİLİR:
-      if (bestMatch.stock === false) {
-        return res.json({
-          reply: `Təəssüf ki, axtardığınız "${bestMatch.name}" hazırda stokda yoxdur. Oxşar modellərə baxmaq istərdiniz?`
+      // Ən uyğun ilk 5 nəticəni götürürük
+      const topResults = results.slice(0, 5);
+
+      if (topResults.length === 1) {
+        // Cəmi 1 məhsul tapılarsa
+        const bestMatch = topResults[0].item;
+        if (bestMatch.stock === false) {
+          return res.json({ reply: `Təəssüf ki, axtardığınız "${bestMatch.name}" hazırda stokda yoxdur.` });
+        }
+        return res.json({ reply: `${bestMatch.name} stokda var. Qiyməti: ${bestMatch.price}` });
+      } else {
+        // Birdən çox məhsul tapılarsa siyahı düzəldirik
+        const productList = topResults.map(r => {
+          const p = r.item;
+          const status = p.stock ? p.price : "Stokda yoxdur";
+          return `• ${p.name} - ${status}`;
+        }).join(",");
+
+        return res.json({ 
+          reply: `Axtarışınıza uyğun bunları tapdım:${productList}` 
         });
       }
-
-      return res.json({
-        reply: `${bestMatch.name} stokda var. Qiyməti: ${bestMatch.price}`
-      });
     }
 
     // 4️⃣ Qiymət analizi (əgər rəqəm varsa)
