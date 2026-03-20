@@ -8,13 +8,22 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// --- TECHBAR MƏLUMATI ---
+const techbarInfo = `Techbar — Azərbaycanda fəaliyyət göstərən kompüter və elektronika mağazasıdır.
+
+📌 **Ümumi məlumat:** Techbar.az həm onlayn, həm də fiziki mağaza olaraq noutbuklar, monitorlar və digər periferik cihazların satışı ilə məşğul olur.
+🛒 **Məhsul çeşidi:** Gaming və iş kompüterləri, noutbuklar, komponentlər (RAM, SSD, GPU) və s.
+💳 **Satış:** Nağd, kredit və taksitlə alış mümkündür. 1 iş günü ərzində çatdırılma edilir.
+📍 **Ünvan:** Bakı şəhəri, 28 May küçəsi.
+🌐 **Sayt:** techbar.az`;
+
 // 1️⃣ Fuse.js: Maksimum "bağışlayan" axtarış ayarları
 const fuse = new Fuse(products, {
   keys: ["name", "category"],
-  threshold: 0.4,       // 0.0 tam dəqiq, 1.0 hər şeyi tapır. 0.4-0.5 arası ideal "səhv tutma" balansıdır.
-  distance: 100,        // Axtarılan sözün məhsul adının harasında olmasının önəmi yoxdur.
-  ignoreLocation: true, // "Mənə rtx 4060 lazımdır" cümləsindəki "rtx 4060"-ı asanlıqla tapır.
-  includeScore: true,   // Ən yaxın nəticəni hesablamaq üçün.
+  threshold: 0.4,       
+  distance: 100,        
+  ignoreLocation: true, 
+  includeScore: true,   
   minMatchCharLength: 2
 });
 
@@ -25,17 +34,21 @@ app.post("/chat", (req, res) => {
 
     const userMsg = message.toLowerCase().trim();
 
-    // 2️⃣ Xüsusi hallar (Salam, Kredit)
+    // 2️⃣ Xüsusi hallar (Techbar haqqında, Salam, Kredit)
+    const companyKeywords = ["techbar", "mağaza", "magaza", "haqqında", "ünvan", "unvan", "harada", "şirkət", "sirket"];
+    
+    if (companyKeywords.some(keyword => userMsg.includes(keyword))) {
+      return res.json({ reply: techbarInfo });
+    }
+
     if (userMsg.includes("salam")) return res.json({ reply: "Salam! Sizə necə kömək edə bilərəm?" });
     if (userMsg.includes("kredit")) return res.json({ reply: creditInfo });
 
     // 3️⃣ Ağıllı Axtarış Məntiqi
-    // Boşluqları silirik ki, "rtx4060" yazanda "RTX 4060"-ı tapsın
     const cleanMsg = userMsg.replace(/\s+/g, ""); 
     
     let results = fuse.search(userMsg);
     
-    // Əgər normal axtarış tapmasa, bitişik versiya ilə bir daha yoxla
     if (results.length === 0) {
       results = fuse.search(cleanMsg);
     }
@@ -59,7 +72,7 @@ app.post("/chat", (req, res) => {
 
     return res.json({
       reply: "Təəssüf ki, tam anlaya bilmədim. Operatora bağlayım?",
-      redirect: "https://tawk.to/chat/..."
+      redirect: "https://tawk.to/chat/684f356639b70919105f02d0/1itqmh6pc"
     });
 
   } catch (err) {
