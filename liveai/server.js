@@ -5,109 +5,68 @@ const { products, creditInfo } = require("./products");
 
 const app = express();
 
-// --- 1. CORS TƏNZİMLƏMƏSİ ---
-// Vercel-də brauzer xətalarının qarşısını almaq üçün ən etibarlı yol:
-app.use(cors({
-    origin: "*", 
-    methods: ["GET", "POST", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"]
-}));
-
+app.use(cors());
 app.use(express.json());
 
-// --- 2. FUSE.JS AXTARIŞ ---
+// 1️⃣ Fuse.js: Maksimum "bağışlayan" axtarış ayarları
 const fuse = new Fuse(products, {
   keys: ["name", "category"],
-  threshold: 0.5,
-  distance: 100,
-  ignoreLocation: true,
+  threshold: 0.4,       // 0.0 tam dəqiq, 1.0 hər şeyi tapır. 0.4-0.5 arası ideal "səhv tutma" balansıdır.
+  distance: 100,        // Axtarılan sözün məhsul adının harasında olmasının önəmi yoxdur.
+  ignoreLocation: true, // "Mənə rtx 4060 lazımdır" cümləsindəki "rtx 4060"-ı asanlıqla tapır.
+  includeScore: true,   // Ən yaxın nəticəni hesablamaq üçün.
   minMatchCharLength: 2
 });
 
-// --- 3. ROUTES ---
-
-// Ana səhifə (Yoxlamaq üçün: Linki açanda "Chatbot Server is running!" görməlisən)
-app.get("/", (req, res) => {
-  res.status(200).send("Chatbot Server is running!");
-});
-
-// Chat Endpoint
 app.post("/chat", (req, res) => {
   try {
-    const body = req.body || {};
-    const originalMessage = (body.message || "").toString().trim();
-    const userMessage = originalMessage.toLowerCase();
+    const { message } = req.body;
+    if (!message) return res.json({ reply: "Zəhmət olmasa bir məhsul adı yazın." });
 
-    if (!userMessage) {
-      return res.status(200).json({ reply: "Zəhmət olmasa, sualınızı qeyd edin." });
-    }
+    const userMsg = message.toLowerCase().trim();
 
-    // A. Qiymət analizi (Rəqəm yoxlanışı)
-    const priceMatch = userMessage.match(/\d+/);
-    if (priceMatch && (userMessage.includes("azn") || userMessage.includes("manat") || userMessage.includes("qiymet"))) {
-      const targetPrice = parseInt(priceMatch[0]);
-      
-      const budgetProducts = products.filter(p => {
-        const pPrice = parseInt(p.price); 
-        return pPrice <= targetPrice && pPrice >= (targetPrice - 20);
-      });
+    // 2️⃣ Xüsusi hallar (Salam, Kredit)
+    if (userMsg.includes("salam")) return res.json({ reply: "Salam! Sizə necə kömək edə bilərəm?" });
+    if (userMsg.includes("kredit")) return res.json({ reply: creditInfo });
 
-      if (budgetProducts.length > 0) {
-        const productList = budgetProducts.slice(0, 3).map(p => `${p.name} (${p.price})`).join(", ");
-        return res.status(200).json({ 
-          reply: `Büdcənizə uyğun təkliflər: ${productList}. Maraqlıdır?` 
-        });
-      } else {
-        return res.status(200).json({ 
-          reply: `${targetPrice} AZN civarında uyğun məhsul tapılmadı. Digər modellərə baxaq?` 
-        });
-      }
-    }
-
-    // B. Sabit cavablar
-    if (userMessage.includes("salam") || userMessage.includes("hello")) {
-      return res.status(200).json({ reply: "Salam əziz müştəri! Sizə necə kömək edə bilərəm?" });
-    }
-
-    if (userMessage.includes("kredit")) {
-      return res.status(200).json({ reply: creditInfo });
-    }
-
-    // C. Məhsul axtarışı (Fuse.js)
-    const cleanMessage = userMessage.replace(/\s+/g, ""); 
-    let results = fuse.search(userMessage);
+    // 3️⃣ Ağıllı Axtarış Məntiqi
+    // Boşluqları silirik ki, "rtx4060" yazanda "RTX 4060"-ı tapsın
+    const cleanMsg = userMsg.replace(/\s+/g, ""); 
     
+    let results = fuse.search(userMsg);
+    
+    // Əgər normal axtarış tapmasa, bitişik versiya ilə bir daha yoxla
     if (results.length === 0) {
-      results = fuse.search(cleanMessage);
+      results = fuse.search(cleanMsg);
     }
 
     if (results.length > 0) {
-      const product = results[0].item;
-      return res.status(200).json({
-        reply: `${product.name} ${product.stock ? `stokda var. Qiyməti: ${product.price}` : "hazırda stokda yoxdur."}`
+      const bestMatch = results[0].item;
+      return res.json({
+        reply: `${bestMatch.name} ${bestMatch.stock ? `stokda var. Qiyməti: ${bestMatch.price}` : "hazırda stokda yoxdur."}`
       });
     }
 
-    // D. Tapılmadıqda yönləndirmə
-    return res.status(200).json({
-      reply: "Təəssüf ki, buna uyğun məhsul tapmadım. Operatora qoşulmaq istəyirsiniz?",
-      redirect: "https://tawk.to/chat/684f356639b70919105f02d0/1itqmh6pc" 
+    // 4️⃣ Qiymət analizi (əgər rəqəm varsa)
+    const priceMatch = userMsg.match(/\d+/);
+    if (priceMatch && (userMsg.includes("azn") || userMsg.includes("manat"))) {
+      const budget = parseInt(priceMatch[0]);
+      const items = products.filter(p => parseInt(p.price) <= budget).slice(0, 2);
+      if (items.length > 0) {
+        return res.json({ reply: `Büdcənizə uyğun: ${items.map(i => i.name).join(", ")}. Maraqlıdır?` });
+      }
+    }
+
+    return res.json({
+      reply: "Təəssüf ki, tam anlaya bilmədim. Operatora bağlayım?",
+      redirect: "https://tawk.to/chat/..."
     });
 
-  } catch (error) {
-    console.error("Server Error:", error);
-    res.status(500).json({ reply: "Daxili server xətası baş verdi." });
+  } catch (err) {
+    res.status(500).json({ reply: "Xəta baş verdi." });
   }
 });
 
-// --- 4. EXPORT ---
 const PORT = process.env.PORT || 5000;
-
-// Local-da yoxlamaq üçün
-if (process.env.NODE_ENV !== "production") {
-    app.listen(PORT, () => {
-        console.log(`✅ Server ${PORT} portunda işləyir`);
-    });
-}
-
+app.listen(PORT, () => console.log(`Server started on ${PORT}`));
 module.exports = app;
