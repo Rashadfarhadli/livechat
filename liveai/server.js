@@ -5,28 +5,33 @@ const { products, creditInfo } = require("./products");
 
 const app = express();
 
-// --- MIDDLEWARE ---
+// --- 1. CORS TƏNZİMLƏMƏSİ ---
+// Vercel-də brauzer xətalarının qarşısını almaq üçün ən etibarlı yol:
+app.use(cors({
+    origin: "*", 
+    methods: ["GET", "POST", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+}));
 
-// Local-da hər yerə icazə verir, deploy-dan sonra bura frontend linkini yaza bilərsən
-app.use(cors()); 
 app.use(express.json());
 
-// --- FUSE.JS AYARLARI ---
-
+// --- 2. FUSE.JS AXTARIŞ ---
 const fuse = new Fuse(products, {
-  keys: ["name", "category"], // Kateqoriya üzrə də axtarış edə bilsin
+  keys: ["name", "category"],
   threshold: 0.5,
   distance: 100,
   ignoreLocation: true,
   minMatchCharLength: 2
 });
 
-// --- ROUTES ---
+// --- 3. ROUTES ---
 
+// Ana səhifə (Yoxlamaq üçün: Linki açanda "Chatbot Server is running!" görməlisən)
 app.get("/", (req, res) => {
-  res.send("Chatbot Server is running!");
+  res.status(200).send("Chatbot Server is running!");
 });
 
+// Chat Endpoint
 app.post("/chat", (req, res) => {
   try {
     const body = req.body || {};
@@ -34,41 +39,41 @@ app.post("/chat", (req, res) => {
     const userMessage = originalMessage.toLowerCase();
 
     if (!userMessage) {
-      return res.json({ reply: "Zəhmət olmasa, sualınızı qeyd edin." });
+      return res.status(200).json({ reply: "Zəhmət olmasa, sualınızı qeyd edin." });
     }
 
-    // 1️⃣ Qiymət analizi
+    // A. Qiymət analizi (Rəqəm yoxlanışı)
     const priceMatch = userMessage.match(/\d+/);
     if (priceMatch && (userMessage.includes("azn") || userMessage.includes("manat") || userMessage.includes("qiymet"))) {
       const targetPrice = parseInt(priceMatch[0]);
       
       const budgetProducts = products.filter(p => {
         const pPrice = parseInt(p.price); 
-        return pPrice <= targetPrice && pPrice >= (targetPrice - 20); // 20 AZN aralığında axtarır
+        return pPrice <= targetPrice && pPrice >= (targetPrice - 20);
       });
 
       if (budgetProducts.length > 0) {
         const productList = budgetProducts.slice(0, 3).map(p => `${p.name} (${p.price})`).join(", ");
-        return res.json({ 
+        return res.status(200).json({ 
           reply: `Büdcənizə uyğun təkliflər: ${productList}. Maraqlıdır?` 
         });
       } else {
-        return res.json({ 
+        return res.status(200).json({ 
           reply: `${targetPrice} AZN civarında uyğun məhsul tapılmadı. Digər modellərə baxaq?` 
         });
       }
     }
 
-    // 2️⃣ Sabit cavablar (Salam, Kredit)
+    // B. Sabit cavablar
     if (userMessage.includes("salam") || userMessage.includes("hello")) {
-      return res.json({ reply: "Salam əziz müştəri! Sizə necə kömək edə bilərəm?" });
+      return res.status(200).json({ reply: "Salam əziz müştəri! Sizə necə kömək edə bilərəm?" });
     }
 
     if (userMessage.includes("kredit")) {
-      return res.json({ reply: creditInfo });
+      return res.status(200).json({ reply: creditInfo });
     }
 
-    // 3️⃣ Məhsul axtarışı (Fuse.js)
+    // C. Məhsul axtarışı (Fuse.js)
     const cleanMessage = userMessage.replace(/\s+/g, ""); 
     let results = fuse.search(userMessage);
     
@@ -78,13 +83,13 @@ app.post("/chat", (req, res) => {
 
     if (results.length > 0) {
       const product = results[0].item;
-      return res.json({
+      return res.status(200).json({
         reply: `${product.name} ${product.stock ? `stokda var. Qiyməti: ${product.price}` : "hazırda stokda yoxdur."}`
       });
     }
 
-    // 4️⃣ Tapılmadıqda yönləndirmə
-    return res.json({
+    // D. Tapılmadıqda yönləndirmə
+    return res.status(200).json({
       reply: "Təəssüf ki, buna uyğun məhsul tapmadım. Operatora qoşulmaq istəyirsiniz?",
       redirect: "https://tawk.to/chat/684f356639b70919105f02d0/1itqmh6pc" 
     });
@@ -95,12 +100,14 @@ app.post("/chat", (req, res) => {
   }
 });
 
-// --- SERVER START ---
-
-// Render üçün vacibdir: process.env.PORT
+// --- 4. EXPORT ---
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`✅ Server ${PORT} portunda uğurla işə düşdü`);
-});
+
+// Local-da yoxlamaq üçün
+if (process.env.NODE_ENV !== "production") {
+    app.listen(PORT, () => {
+        console.log(`✅ Server ${PORT} portunda işləyir`);
+    });
+}
 
 module.exports = app;
