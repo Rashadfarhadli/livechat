@@ -119,3 +119,6 @@ app.post("/chat", async (req, res) => {
 // Portu Render kimi platformalar üçün dinamik etdik
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`🚀 Techbar sistemi port ${PORT}-da aktivdir!`));
+
+
+module.exports = app;
