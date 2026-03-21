@@ -20,12 +20,12 @@ const products = [
   { id: 16, name: "Glorious Model I Black", price: "125 AZN", stock: true, category: "Mouse" },
   { id: 17, name: "E-Yooso X19 Gaming Mouse", price: "32 AZN", stock: true, category: "Mouse" },
   { id: 18, name: "Asus ROG Keris P509", price: "145 AZN", stock: true, category: "Mouse" },
-  { id: 19, name: "Havit MS963WB RGB Wireless", price: "45 AZN", stock: true, category: "Mouse" },
+  { id: 19, name: "Havit MS963WB RGB Wireless Mouse", price: "45 AZN", stock: true, category: "Mouse" },
 
   // --- KLAVIATURALAR ---
   { id: 20, name: "E-Yooso A68 RGB Mechanical", price: "55 AZN", stock: true, category: "Keyboard" },
   { id: 21, name: "Havit KB501CM 4-in-1 Combo", price: "45 AZN", stock: true, category: "Combo" },
-  { id: 22, name: "Z-94 Transparent Keyboard", price: "85 AZN", stock: true, category: "Keyboard" },
+  { id: 22, name: "Z-94 Transparent Keyboard", price: "85 AZN", stock: true, category: "Keyboard,klaviatura" },
   { id: 23, name: "E-Yooso Z-686 RGB White", price: "60 AZN", stock: true, category: "Keyboard" },
   { id: 24, name: "Havit KB488L RGB Gaming", price: "30 AZN", stock: true, category: "Keyboard" },
   { id: 25, name: "E-Yooso Z-19 Mechanical", price: "70 AZN", stock: true, category: "Keyboard" },
