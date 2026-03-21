@@ -1,4 +1,4 @@
-require('dotenv').config(); // .env faylındakı dəyişənləri yükləyir
+require('dotenv').config();
 const express = require("express");
 const cors = require("cors");
 const Groq = require("groq-sdk");
@@ -8,119 +8,141 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// API Key artıq .env faylından oxunur
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 const googleMapLink = "https://share.google/LAE1JVAlknJBx3H8f";
-const fullShopInfo = `Techbar — Azərbaycanda fəaliyyət göstərən kompüter və elektronika mağazasıdır. 
-📍 Ünvan: Bakı şəhəri, 28 May küçəsi. 
-🌐 Sayt: techbar.az 
-🗺️ Xəritədə bax: ${googleMapLink}`;
+const fullShopInfo = `Techbar — Bakı şəhəri, 28 May küçəsi. techbar.az 📍`;
 
-async function askAI(question, dataContext, systemRole = "terminal") {
+// --- AI FUNKSİYASI (Yaddaş və Kontekst İdarəetməsi) ---
+async function askAI(userQuestion, chatHistory = [], dataContext = "") {
+  const safeHistory = Array.isArray(chatHistory) ? chatHistory : [];
+  
+  const systemPrompt = {
+    role: "system",
+    content: `Techbar köməkçisisən. Stok: [${dataContext}]. Səmimi ol, uydurma.`
+  };
+
+  // TOKENƏ QƏNAƏT: Son 10 yox, son 5 mesajı göndəririk ki, limit dolmasın
+  const limitedHistory = safeHistory.slice(-5);
+
+  const messages = [
+    systemPrompt, 
+    ...limitedHistory, 
+    { role: "user", content: userQuestion }
+  ];
+
   try {
     const response = await groq.chat.completions.create({
-      messages: [
-        {
-          role: "system",
-          content: systemRole === "greeting" 
-            ? "Sən Techbar mağazasının köməkçisisən. Müştərini salamla."
-            : `Sən Techbar terminalısan. STOK: [${dataContext}]. Bu məhsullar haqqında dəqiq məlumat ver. Qiyməti uydurma.`
-        },
-        { role: "user", content: question }
-      ],
+      messages: messages,
       model: "llama-3.3-70b-versatile",
-      temperature: 0.0,
+      temperature: 0.6,
+      max_tokens: 150 // Cavabın uzunluğunu qısaltdıq (Token qənaəti)
     });
+    
     return response.choices[0].message.content.trim();
   } catch (error) {
-    console.error("Groq AI Error:", error);
-    return "Xəta baş verdi.";
+    if (error.status === 429) {
+      return "Hazırda çox aktivlik var, 1 dəqiqə sonra yenidən yazın. Amma mən burdayam! 😊";
+    }
+    return "Sistemdə ləngimə var, zəhmət olmasa bir az sonra yoxlayın.";
   }
 }
 
+// --- ƏSAS CHAT ENDPOINT ---
 app.post("/chat", async (req, res) => {
   try {
-    const { message } = req.body;
-    if (!message) return res.json({ reply: "Buyurun?" });
+    const { message, history } = req.body;
+    
+    if (!message) {
+      return res.json({ reply: "Buyurun, Techbar sizə necə kömək edə bilər?" });
+    }
 
     const userMsg = message.toLowerCase().trim();
 
-    // 1. SALAMLAŞMA
-    if (["necesen", "necəsən", "veziyyet necedir"].some(k => userMsg.includes(k))) {
-      return res.json({ reply: "Sizə xidmət etməkdən məmnunam! 😊 Sizə necə kömək edə bilərəm?" });
-    }
-    if (["salam", "slm", "hi", "hello"].some(g => userMsg === g)) {
-      const aiReply = await askAI(message, "", "greeting");
-      return res.json({ reply: aiReply });
-    }
-
-    // 2. MAĞAZA MƏLUMATI
-    const infoKeywords = ["unvan", "ünvan", "mekan", "məkan", "magaza", "mağaza", "sirket", "şirkət", "haqqında", "haqqinda", "hardasiz", "harada yerlesir", "yeriniz"];
-    if (infoKeywords.some(keyword => userMsg.includes(keyword))) {
-      return res.json({ reply: fullShopInfo, mapLink: googleMapLink });
-    }
-
-    // 3. KREDİT VƏ OPERATOR
-    if (userMsg.includes("kredit")) return res.json({ reply: creditInfo });
-    if (["almaq", "sifaris", "operator", "bagla"].some(k => userMsg.includes(k))) {
-      return res.json({ reply: "Sizi dərhal satış təmsilçimizə yönləndirirəm... 🎧", redirect: true });
+    // 1. KRİTİK ƏMRLƏR (Operatora bağlama)
+    // "Almaq istəyirəm" deyəndə bağlamır, yalnız konkret "Sifariş" və ya "Operator" dedikdə bağlayır.
+    const strictOperatorKeywords = [
+      "sifaris", "sifariş", "sifarish", 
+      "operatora bagla", "operatora bağla", 
+      "canli destek", "canlı dəstək", "canli kunc"
+    ];
+    
+    const needsOperator = strictOperatorKeywords.some(keyword => userMsg.includes(keyword));
+    
+    if (needsOperator) {
+      return res.json({ 
+        reply: "Sizi sifarişin tamamlanması üçün dərhal canlı operatorumuza yönləndirirəm... 🎧", 
+        redirect: true 
+      });
     }
 
-    // 4. KATEQORİYA TƏYİNİ
+    // 2. STATİK MƏLUMATLAR (Ünvan, Kredit)
+    const addressKeywords = ["unvan", "ünvan", "hardasiz", "yeriniz", "mekan", "məkan", "magaza", "mağaza"];
+    if (addressKeywords.some(k => userMsg.includes(k))) {
+      return res.json({ 
+        reply: fullShopInfo, 
+        mapLink: googleMapLink 
+      });
+    }
+
+    if (userMsg.includes("kredit")) {
+      return res.json({ reply: creditInfo });
+    }
+
+    // 3. MƏHSUL AXTARIŞI VƏ KATEGORİYA ANALİZİ
     let detectedCat = null;
-    const lowerMsg = userMsg;
-    if (lowerMsg.includes("noutbuk") || lowerMsg.includes("notebook") || lowerMsg.includes("notbuk") || lowerMsg.includes("laptop")) {
-      detectedCat = "Notebook";
-    } else if (lowerMsg.includes("qulaq") || lowerMsg.includes("nausnik") || lowerMsg.includes("headphone")) {
-      detectedCat = "Headphone";
-    } else if (lowerMsg.includes("mousepad") || lowerMsg.includes("pad") || lowerMsg.includes("altliq")) {
-      detectedCat = "Mousepad";
-    } else if (lowerMsg.includes("klaviatura") || lowerMsg.includes("keyboard")) {
-      detectedCat = "Keyboard";
-    } else if (lowerMsg.includes("mouse") || lowerMsg.includes("sican")) {
-      detectedCat = "Mouse";
+    if (userMsg.includes("noutbuk") || userMsg.includes("notbuk") || userMsg.includes("laptop")) {
+        detectedCat = "Notebook";
+    } else if (userMsg.includes("qulaq") || userMsg.includes("nausnik") || userMsg.includes("headphone")) {
+        detectedCat = "Headphone";
+    } else if (userMsg.includes("klaviatura") || userMsg.includes("keyboard")) {
+        detectedCat = "Keyboard";
+    } else if (userMsg.includes("mouse") || userMsg.includes("siçan")) {
+        detectedCat = "Mouse";
     }
 
-    // 5. MƏHSUL FİLTRLƏMƏ
-    let matched = products.filter(p => {
-      const pName = p.name.toLowerCase();
-      const pCat = p.category.toLowerCase();
-      return (detectedCat && pCat === detectedCat.toLowerCase()) || pName.includes(userMsg);
+    // Stokda axtarış
+    let matched = products.filter(product => {
+      const name = product.name.toLowerCase();
+      const category = product.category.toLowerCase();
+      
+      // Həm kateqoriya üzrə, həm də ismin hissələri üzrə axtarış
+      const isMatch = userMsg.split(" ").some(word => word.length > 2 && name.includes(word));
+      const isCatMatch = detectedCat && category === detectedCat.toLowerCase();
+      
+      return isMatch || isCatMatch;
     });
 
-    // 6. QİYMƏT ANALİZİ
+    // Qiymət analizi (Məs: 1500 manatlıq noutbuk)
     const numbers = userMsg.match(/\d+/g);
     if (numbers && matched.length > 0) {
-        if (userMsg.includes("manat") || userMsg.includes("azn") || (numbers[0].length >= 2 && numbers[0].length <= 4)) {
-            const targetPrice = parseInt(numbers[0]);
-            const isProbablyModel = userMsg.match(/[a-z]\d/i) || targetPrice < 5;
-            if (!isProbablyModel) {
-                matched = matched.filter(p => parseInt(p.price.replace(/\D/g, "")) <= targetPrice);
-            }
-        }
+      const priceVal = parseInt(numbers[0]);
+      if (priceVal > 20) { // Model nömrələri ilə qarışmasın deyə
+        matched = matched.filter(p => parseInt(p.price.replace(/\D/g, "")) <= priceVal);
+      }
     }
 
-    if (matched.length === 0) {
-      return res.json({ reply: "Təəssüf ki, axtardığınız məhsul Techbar stokunda tapılmadı. ❌" });
-    }
+    // 4. AI-YA KONTEKST HAZIRLANMASI
+    const dataContext = matched.length > 0 
+      ? matched.slice(0, 8).map(p => `${p.name} - ${p.price}`).join(", ")
+      : "Hal-hazırda stokda tam uyğun məhsul yoxdur, amma digər modellər haqqında məlumat verə bilərsən.";
 
-    const dataContext = matched.slice(0, 10).map(p => `${p.name} - ${p.price}`).join(", ");
-    const aiReply = await askAI(message, dataContext);
+    // 5. AI CAVABININ ALINMASI (Tarixçə bura ötürülür)
+    const aiReply = await askAI(message, history || [], dataContext);
     
+    // Nəticəni göndər
     res.json({ reply: aiReply });
 
   } catch (err) {
-    console.error("Server Error:", err);
-    res.status(500).json({ reply: "Sistem xətası baş verdi." });
+    console.error("Server Global Error:", err);
+    res.status(500).json({ reply: "Sistem xətası baş verdi. Zəhmət olmasa yenidən yoxlayın." });
   }
 });
 
-// Yalnız local üçün port açılır
-if (process.env.NODE_ENV !== "production") {
-  const PORT = process.env.PORT || 5000;
-  app.listen(PORT, () => console.log(`🚀 Local Techbar sistemi port ${PORT}-da aktivdir!`));
-}
+// Portun təyin olunması
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`🚀 Techbar sistemi ${PORT} portunda uğurla işə düşdü!`);
+});
 
-// Serverless üçün vacib
 module.exports = app;
