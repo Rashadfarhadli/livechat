@@ -1,3 +1,4 @@
+require('dotenv').config(); // .env faylındakı dəyişənləri yükləyir
 const express = require("express");
 const cors = require("cors");
 const Groq = require("groq-sdk");
@@ -7,9 +8,9 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const groq = new Groq({ apiKey: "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" });
+// API Key artıq .env faylından oxunur
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-// Ünvan məlumatı və Google Xəritə linki
 const googleMapLink = "https://share.google/LAE1JVAlknJBx3H8f";
 const fullShopInfo = `Techbar — Azərbaycanda fəaliyyət göstərən kompüter və elektronika mağazasıdır. 
 📍 Ünvan: Bakı şəhəri, 28 May küçəsi. 
@@ -33,6 +34,7 @@ async function askAI(question, dataContext, systemRole = "terminal") {
     });
     return response.choices[0].message.content.trim();
   } catch (error) {
+    console.error("Groq AI Error:", error);
     return "Xəta baş verdi.";
   }
 }
@@ -44,7 +46,7 @@ app.post("/chat", async (req, res) => {
 
     const userMsg = message.toLowerCase().trim();
 
-    // 1. HAL-ƏHVAL VƏ SALAMLAŞMA
+    // 1. SALAMLAŞMA
     if (["necesen", "necəsən", "veziyyet necedir"].some(k => userMsg.includes(k))) {
       return res.json({ reply: "Sizə xidmət etməkdən məmnunam! 😊 Sizə necə kömək edə bilərəm?" });
     }
@@ -53,13 +55,10 @@ app.post("/chat", async (req, res) => {
       return res.json({ reply: aiReply });
     }
 
-    // 2. ÜNVAN, MAĞAZA, HARADA YERLƏŞİR (Xəritə linki ilə)
+    // 2. MAĞAZA MƏLUMATI
     const infoKeywords = ["unvan", "ünvan", "mekan", "məkan", "magaza", "mağaza", "sirket", "şirkət", "haqqında", "haqqinda", "hardasiz", "harada yerlesir", "yeriniz"];
     if (infoKeywords.some(keyword => userMsg.includes(keyword))) {
-      return res.json({ 
-        reply: fullShopInfo,
-        mapLink: googleMapLink // Frontend-də xüsusi düymə çıxarmaq üçün
-      });
+      return res.json({ reply: fullShopInfo, mapLink: googleMapLink });
     }
 
     // 3. KREDİT VƏ OPERATOR
@@ -70,15 +69,16 @@ app.post("/chat", async (req, res) => {
 
     // 4. KATEQORİYA TƏYİNİ
     let detectedCat = null;
-    if (userMsg.includes("noutbuk") || userMsg.includes("notebook") || userMsg.includes("notbuk") || userMsg.includes("laptop")) {
+    const lowerMsg = userMsg;
+    if (lowerMsg.includes("noutbuk") || lowerMsg.includes("notebook") || lowerMsg.includes("notbuk") || lowerMsg.includes("laptop")) {
       detectedCat = "Notebook";
-    } else if (userMsg.includes("qulaq") || userMsg.includes("nausnik") || userMsg.includes("headphone")) {
+    } else if (lowerMsg.includes("qulaq") || lowerMsg.includes("nausnik") || lowerMsg.includes("headphone")) {
       detectedCat = "Headphone";
-    } else if (userMsg.includes("mousepad") || userMsg.includes("pad") || userMsg.includes("altliq")) {
+    } else if (lowerMsg.includes("mousepad") || lowerMsg.includes("pad") || lowerMsg.includes("altliq")) {
       detectedCat = "Mousepad";
-    } else if (userMsg.includes("klaviatura") || userMsg.includes("keyboard")) {
+    } else if (lowerMsg.includes("klaviatura") || lowerMsg.includes("keyboard")) {
       detectedCat = "Keyboard";
-    } else if (userMsg.includes("mouse") || userMsg.includes("sican")) {
+    } else if (lowerMsg.includes("mouse") || lowerMsg.includes("sican")) {
       detectedCat = "Mouse";
     }
 
@@ -101,7 +101,6 @@ app.post("/chat", async (req, res) => {
         }
     }
 
-    // 7. CAVABIN GÖNDƏRİLMƏSİ
     if (matched.length === 0) {
       return res.json({ reply: "Təəssüf ki, axtardığınız məhsul Techbar stokunda tapılmadı. ❌" });
     }
@@ -112,9 +111,11 @@ app.post("/chat", async (req, res) => {
     res.json({ reply: aiReply });
 
   } catch (err) {
+    console.error("Server Error:", err);
     res.status(500).json({ reply: "Sistem xətası baş verdi." });
   }
 });
 
-const PORT = 5000;
+// Portu Render kimi platformalar üçün dinamik etdik
+const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`🚀 Techbar sistemi port ${PORT}-da aktivdir!`));
