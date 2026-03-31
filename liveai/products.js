@@ -49,7 +49,11 @@ const products = [
   { id: 39, name: "HP 250 G9", price: "1,688 AZN", stock: true, category: "Notebook", feature: "Intel Core i7-1255U, 16GB RAM, 512GB SSD" },
   { id: 40, name: "Asus Vivobook Go E1504FA", price: "1,249 AZN", stock: true, category: "Notebook", feature: "Ryzen 5 7520U, 8GB RAM, 512GB SSD" },
   { id: 41, name: "Acer Aspire 3 A315", price: "999 AZN", stock: true, category: "Notebook", feature: "Intel Core i3-1215U, 8GB RAM, 256GB SSD" },
-  { id: 42, name: "Lenovo IdeaPad Slim 3", price: "1,150 AZN", stock: true, category: "Notebook", feature: "Intel Core i3-N305, 8GB RAM, 512GB SSD" }
+  { id: 42, name: "Lenovo IdeaPad Slim 3", price: "1,150 AZN", stock: true, category: "Notebook", feature: "Intel Core i3-N305, 8GB RAM, 512GB SSD" },
+
+
+  {id:43,name:"ASUS TUF GeForce RTX™ 5060 OC",price:"798 AZN", stock:true,category:"Videokart",Gb:"8GB"},
+  {id:44,name:"ASUS PRIME GeForce RTX™ 5080 16GB GDDR7 OC Edition",price:"4454 AZN",stock:true,category:"Videokart",Gb:"16GB"},
 ];
 
 const creditInfo = `Daxili kredit 24 ayadək mümkündür. Rəsmi gəlir mənbəyi tələb olunmur. Şərtlər: 20+ yaş, gecikmə borcları olmamalıdır. Təsdiqdən sonra kredit ayrılır.`;
@@ -65,6 +69,7 @@ const productInfo = (productName) => {
   }
 
   const featureText = product.feature ? `📌 Özəlliklər: ${product.feature}.` : "";
+  const memoryText =  product.Gb ? `Özəlliklər: ${product.Gb}.` :"";
   const stockStatus = product.stock ? "Mövcuddur ✅" : "Tükənib ❌";
 
   return `${product.name} — Qiymət: ${product.price}. ${featureText} Stokda: ${stockStatus}`;
